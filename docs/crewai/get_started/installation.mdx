@@ -1,0 +1,61 @@
+
+# 安装
+
+安装crewai：
+```bash
+uv tool install crewai
+```
+
+查看crewai是否安装：
+
+```bash
+uv tool list
+```
+
+
+更新crewai：
+```bash
+uv tool install crewai --upgrade
+```
+
+创建CrewAI项目：
+```bash
+crewai create crew <your_project_name>
+```
+
+
+
+# 构建第一个Flow
+
+
+## 创建一个Flow项目
+- 创建项目
+执行如下命令创建latest-ai-flow项目
+
+```bash
+crewai create flow latest-ai-flow
+```
+
+虽然使用了中划线连接，最终创建的文件夹名称使用下划线“_”，例如latest_ai_flow。
+
+- LLM Provider 选择
+```
+Ollama
+```
+这里选择开源的Ollama，免去了申请API Key。
+
+- Ollama Model 选择
+```
+Llama3.2 3B
+```
+选择适合个人电脑资源的模型，这里选择llama3.2:3b模型，如果界面没有显示，可以在创建该项目前使用Ollama创建。
+
+- 是否运行：Run it now? 选择
+```
+n
+```
+暂时先不运行项目。
+
+
+创建成功后，如图：
+![First Flow](/img/get_started/first-flow.png)

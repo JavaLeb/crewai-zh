@@ -20,7 +20,7 @@ const sidebars: SidebarsConfig = {
       label: '开始',
       collapsible: true, // 设为 true 可折叠
       items: [
-        'crewai/start/installation', 
+        'crewai/get_started/installation', 
       ],
     },
   ],
