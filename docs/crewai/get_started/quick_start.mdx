@@ -1,0 +1,828 @@
+
+# 快速入门
+
+本节将在几分钟内构建第一个CrewAI Flow——编排、状态和生成真实报告的agent crew（智能体协作团队 / 智能体工作组）。
+
+## 构建第一个Flow
+
+### 准备
+
+- Python环境以及 CrewAI CLI。
+- 一个LLM，以及API Key，本节使用开源的Ollama平台。
+- web搜索的Serper.dev API Key（SERPER_API_KEY）。
+
+### 创建项目
+- 创建项目
+执行如下命令创建latest-ai-flow项目
+
+```bash
+crewai create flow latest-ai-flow
+```
+成功后会在当前目录下创建文件夹latest_ai_flow。
+虽然使用了中划线连接，最终创建的文件夹名称使用下划线“_”，例如latest_ai_flow。
+
+- LLM Provider 选择
+```
+Ollama
+```
+这里选择开源的Ollama，免去了申请API Key。
+
+- Ollama Model 选择
+```
+Llama3.2 3B
+```
+选择适合个人电脑资源的模型，这里选择llama3.2:3b模型，如果界面没有显示，可以在创建该项目前使用Ollama创建。
+
+- 是否运行：Run it now? 选择
+```
+n
+```
+暂时先不运行项目，后续还需要对项目进行编辑。
+
+
+创建成功后，如图：
+![First Flow](/img/get_started/first-flow.png)
+
+
+项目目录结构：
+```
+latest-ai-flow/
+├── .env                      # API Key 等环境变量（模板会生成，注意别提交）
+├── .gitignore
+├── AGENTS.md
+├── CLAUDE.md
+├── CURSOR.md
+├── GEMINI.md
+├── README.md
+├── pyproject.toml            # 项目元信息 + 依赖，type = "flow"
+├── uv.lock                   # 依赖锁定文件（新版用 uv 管理，部署时需要）
+└── src/
+    └── latest_ai_flow/
+        ├── __init__.py
+        ├── main.py           # ← 你贴的代码：Flow 类 + kickoff() / plot()
+        ├── crews/
+        │   └── content_crew/
+        │       ├── __init__.py
+        │       ├── content_crew.py   # @CrewBase 装饰的 Crew，含 kickoff_content_crew
+        │       └── config/
+        │           ├── agents.yaml   # Agent 的角色、目标、背景
+        │           └── tasks.yaml    # Task 的描述、期望输出、agent 归属
+        └── tools/
+            ├── __init__.py
+            └── custom_tool.py        # 自定义工具脚手架（示例，默认没被引用）
+```
+
+### 配置agent
+
+在src/latest_ai_flow/crews/content_crew目录下创建agents/researcher.jsonc
+
+```jsonc
+{
+  "role": "{topic} Senior Data Researcher",
+  "goal": "Uncover cutting-edge developments in {topic}",
+  "backstory": "You're a seasoned researcher who finds relevant information and presents it clearly.",
+  "tools": ["SerperDevTool"],
+  "settings": {
+    "verbose": true
+  }
+}
+```
+
+researcher.jsonc是一个智能体配置文件，声明一个独立智能体的全部属性。jsonc是可带注释的JSON文件。
+
+每个配置字段含义如下：
+| 字段 | 含义 | 译文 |
+| ---- | ---- | ---- |
+| `role` | 角色：定义这个智能体是谁、身份，支持模板变量 | `{topic}` 高级数据研究员 |
+| `goal` | 目标：这个智能体要完成什么核心目的（给大模型的指令） | 发掘 `{topic}` 领域的前沿进展 |
+| `backstory` | 背景人设：补充身份、性格、能力背景，塑造 Agent 行为风格 | 你是经验丰富的研究员，擅长查找相关信息并清晰整理输出 |
+| `tools` | 绑定工具列表：这个智能体可以调用哪些工具 | 这里绑定 `SerperDevTool`（Serper 搜索引擎工具，联网搜索） |
+| `settings` | 运行配置 | 运行参数 |
+| `verbose: true` | 详细日志开关 | 开启详细输出，控制台打印智能体思考、工具调用全过程，调试必备 |
+
+
+
+### 配置crew
+在src/latest_ai_flow/crews/content_crew目录下创建crew.jsonc：
+```jsonc
+{
+  "name": "Research Crew",
+  "agents": ["researcher"],
+  "tasks": [
+    {
+      "name": "research_task",
+      "description": "Conduct thorough research about {topic}. Use web search to find recent, credible information.",
+      "expected_output": "A markdown report with clear sections: key trends, notable tools or companies, and implications. Aim for 800-1200 words. No fenced code blocks around the whole document.",
+      "agent": "researcher",
+      "output_file": "output/report.md",
+      "markdown": true
+    }
+  ],
+  "process": "sequential",
+  "verbose": true
+}
+```
+
+这是 CrewAI 的 智能体团队（Crew）配置文件 `crew.jsonc`，用来定义一个 Crew：包含哪些智能体、有哪些任务、任务执行方式、输出规则。
+
+
+| 字段 | 含义 | 译文 |
+| ---- | ---- | ---- |
+| `name` | 智能体团队名称，用于标识该 Crew | 调研团队（Research Crew） |
+| `agents` | 本团队包含的智能体ID列表，对应 agents/ 下的 jsonc 文件名（不带后缀） | 引用智能体：researcher |
+| `tasks` | 任务数组，定义本团队要执行的任务清单 | 任务配置列表 |
+| `tasks[].name` | 任务标识名 | 调研任务（research_task） |
+| `tasks[].description` | 任务描述：告诉智能体要做什么，支持模板变量 | 围绕 `{topic}` 开展深度调研，使用网页搜索获取近期可信资料 |
+| `tasks[].expected_output` | 预期输出：对结果格式、内容、篇幅的约束要求（非常关键，给大模型的输出规范） | 一份 Markdown 报告，包含多个章节：核心趋势、代表性工具/企业、行业影响；篇幅控制在 800–1200 字；全文不要包裹在代码块内 |
+| `tasks[].agent` | 指定由哪个智能体来执行该任务，匹配 agents 内的标识 | 指定执行智能体：researcher |
+| `tasks[].output_file` | 任务结果自动写入的本地文件路径 | 输出文件路径：`output/report.md` |
+| `tasks[].markdown` | 提示模型输出 Markdown 格式内容 | 启用 Markdown 输出格式引导 |
+| `process` | 任务调度模式，`sequential` = 串行模式（按顺序依次执行任务） | 调度策略：串行执行 |
+| `verbose` | 全局详细日志开关，控制 Crew 层面日志打印 | 开启详细运行日志，调试用 |
+
+
+### 加载crew
+将src/latest_ai_flow/crews/content_crew/content_crew.py内容替换为
+```python
+# src/latest_ai_flow/crews/content_crew/content_crew.py
+from pathlib import Path
+
+from crewai.project import load_crew
+
+
+def kickoff_content_crew(inputs: dict):
+  crew, default_inputs = load_crew(Path(__file__).with_name("crew.jsonc"))
+  return crew.kickoff(inputs={**default_inputs, **inputs})
+```
+
+这段代码是JSONC 配置加载器，不再手写 `Crew(agents=[...], tasks=[...])`，而是调用 CrewAI 内置 `load_crew`，
+读取同目录下的 `crew.jsonc`，自动构建 Crew 对象。
+
+### 定义Flow
+将src/latest_ai_flow/main.py替换为：
+```python
+# src/latest_ai_flow/main.py
+from pydantic import BaseModel
+
+from crewai.flow import Flow, listen, start
+
+from latest_ai_flow.crews.content_crew.content_crew import kickoff_content_crew
+
+
+class ResearchFlowState(BaseModel):
+  topic: str = ""
+  report: str = ""
+
+
+class LatestAiFlow(Flow[ResearchFlowState]):
+  @start()
+  def prepare_topic(self, crewai_trigger_payload: dict | None = None):
+    if crewai_trigger_payload:
+      self.state.topic = crewai_trigger_payload.get("topic", "AI Agents")
+    else:
+      self.state.topic = "AI Agents"
+    print(f"Topic: {self.state.topic}")
+
+  @listen(prepare_topic)
+  def run_research(self):
+    result = kickoff_content_crew(inputs={"topic": self.state.topic})
+    self.state.report = result.raw
+    print("Research crew finished.")
+
+  @listen(run_research)
+  def summarize(self):
+    print("Report path: output/report.md")
+
+
+def kickoff():
+  LatestAiFlow().kickoff()
+
+
+def plot():
+  LatestAiFlow().plot()
+
+
+if __name__ == "__main__":
+  kickoff()
+```
+
+
+这是一段 **CrewAI Flows** 的入口代码：它用一个状态机把「准备选题 → 调用 Crew 做研究 → 收尾」三步串成一条流水线。逐段看：
+
+- 1. 状态定义
+
+```
+class ResearchFlowState(BaseModel):
+  topic: str = ""
+  report: str = ""
+```
+
+`Flow` 的状态是**强类型**的，继承 `pydantic.BaseModel`。整个流程共享这一份 state，所有步骤通过 `self.state.xxx` 读写，
+相当于在多个方法之间传递数据。
+
+`LatestAiFlow(Flow[ResearchFlowState])` 通过泛型把状态类型绑定到流程上，运行时会自动实例化并校验。
+
+- 2. 第一步：`prepare_topic`
+
+```
+@start()
+def prepare_topic(self, crewai_trigger_payload: dict | None = None):
+```
+
+- `@start()` 标记这是**入口节点**，`kickoff()` 会从这里开始执行。
+- `crewai_trigger_payload` 是 CrewAI 部署 / 触发机制（例如通过 Webhook 或平台触发器启动）时**自动注入**的参数，
+里面可以带 `{"topic": "..."}`。所以这段代码同时支持两种启动方式：本地直接跑（用默认值 `"AI Agents"`），以及被外部触发时传入参数。
+- 注意它**没有返回值**，数据全部写进 `self.state`，这是 Flow 的惯用写法。
+
+- 3. 第二步：`run_research`
+
+```
+@listen(prepare_topic)
+def run_research(self):
+  result = kickoff_content_crew(inputs={"topic": self.state.topic})
+  self.state.report = result.raw
+```
+
+- `@listen(prepare_topic)` 表示**当 `prepare_topic` 执行完成后触发我**（方法名或函数引用都可），这就构成了执行顺序的依赖图，
+不需要手动编排。
+- `kickoff_content_crew(...)` 取自 `content_crew` 模块，实际干活的 Crew（多 Agent 协作）在这一层被调起。`inputs` 
+是喂给 Crew 的插值变量，会填进任务 prompt 里的 `{topic}`。
+- `result.raw` 是 Crew 返回的 `CrewOutput` 对象里的**纯文本结果**（另有 `.json_dict`、`.pydantic` 等结构化形态），
+这里直接存成字符串。
+
+- 4. 第三步：`summarize`
+
+```
+@listen(run_research)
+def summarize(self):
+  print("Report path: output/report.md")
+```
+
+链路末端节点。这里有个**值得注意的坑**：它只打印了路径，并**没有真的写文件**。真正生成 `output/report.md` 需要 Crew 
+内部或额外代码去落盘（比如 `crew(...).raw` 后用 `Path.write_text`）。如果你想确认产出，建议改成：
+
+```
+@listen(run_research)
+def summarize(self):
+  Path("output").mkdir(exist_ok=True)
+  Path("output/report.md").write_text(self.state.report, encoding="utf-8")
+  print("Report path: output/report.md")
+```
+
+- 5. 两个对外函数
+
+表格
+
+| 函数 | 作用 |
+| --- | --- |
+| `kickoff()` | 真正运行流程，按 `@start` / `@listen` 的依赖顺序执行 |
+| `plot()` | 把 Flow 依赖图画出来（生成 HTML/mermaid 图），用来检查编排拓扑对不对 |
+
+`if __name__ == "__main__": kickoff()` 让它既能 `python main.py` 直接跑，也能被 `crewai run` / 部署平台作为入口调用。
+
+整体数据流
+
+```
+trigger payload / 默认值
+        ↓
+prepare_topic  →  state.topic
+        ↓
+run_research   →  state.report  ←  content_crew（多 Agent）
+        ↓
+summarize      →  打印报告路径
+```
+
+一句话总结：**`@start` + `@listen` 定义了执行拓扑，`state` 负责沿拓扑传递数据，Crew 只在中间那一步被调用**。
+这也是 CrewAI Flows 相比直接 `crew.kickoff()` 的核心价值 —— 可编排、可持久化、可条件分支（后面加 `@router()` 就能做分支）。
+
+
+### 设置环境变量
+
+/latest_ai_flow/.env配置文件内容默认为：
+```
+MODEL=ollama/llama3.2:3b
+API_BASE=http://localhost:11434
+```
+
+### 安装和运行
+
+```bash
+crewai install
+crewai run
+```
+命令不会直接使用当前的conda环境，而是单独创建一个虚拟环境，并安装项目的依赖。
+
+安装和运行过程如下：
+```bash
+(py312) PS D:\Git-Project\crewai-zh\code\get_started\latest_ai_flow> crewai install
+Using CPython 3.11.13
+Creating virtual environment at: .venv
+Resolved 131 packages in 5.64s
+      Built latest-ai-flow @ file:///D:/Git-Project/crewai-zh/code/get_started/latest_ai_flow                                        
+Prepared 1 package in 6.19s
+░░░░░░░░░░░░░░░░░░░░ [0/109] Installing wheels...                                                                                    warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 109 packages in 4.85s
+ + aiofiles==24.1.0
+ + aiosqlite==0.21.0
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + appdirs==1.4.4
+ + attrs==26.1.0
+ + beautifulsoup4==4.15.0
+ + cel-python==0.5.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + colorama==0.4.6
+ + crewai==1.15.54
+ + crewai-cli==1.15.54
+ + crewai-core==1.15.54
+ + crewai-tools==1.15.54
+ + cryptography==51.0.1
+ + defusedxml==0.7.1
+ + deprecation==2.1.0
+ + distro==1.9.0
+ + flatbuffers==26.12.11
+ + google-re2==1.1.20261208
+ + googleapis-common-protos==1.76.0
+ + grpcio==1.86.1
+ + h11==0.16.0
+ + h2==4.4.1
+ + hpack==4.2.0
+ + httpcore==1.0.9
+ + httpx==0.28.1
+ + httpx-sse==0.4.3
+ + hyperframe==6.2.1
+ + idna==3.22
+ + jinja2==3.1.6
+ + jiter==0.21.0
+ + jmespath==1.1.0
+ + json-repair==0.60.1
+ + json5==0.10.0
+ + jsonref==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lance-namespace==0.13.0
+ + lance-namespace-urllib3-client==0.13.0
+ + lancedb==0.42.1
+ + lark==1.3.1
+ + latest-ai-flow==0.1.0 (from file:///D:/Git-Project/crewai-zh/code/get_started/latest_ai_flow)
+ + linkify-it-py==2.2.3
+ + lxml==6.2.1
+ + markdown-it-py==4.4.0
+ + markupsafe==3.0.4
+ + mcp==1.30.0
+ + mdit-py-plugins==0.8.0
+ + mdurl==0.1.2
+ + networkx==3.6.1
+ + numpy==2.4.6
+ + onnxruntime==1.32.0
+ + openai==2.54.0
+ + opentelemetry-api==1.46.2
+ + opentelemetry-exporter-http-transport==0.67b2
+ + opentelemetry-exporter-otlp-common==0.67b2
+ + opentelemetry-exporter-otlp-proto-common==1.46.2
+ + opentelemetry-exporter-otlp-proto-http==1.46.2
+ + opentelemetry-proto==1.46.2
+ + opentelemetry-sdk==1.46.2
+ + opentelemetry-semantic-conventions==0.67b2
+ + overrides==7.7.0
+ + packaging==26.4
+ + pendulum==3.3.0
+ + platformdirs==4.16.0
+ + portalocker==2.7.0
+ + protobuf==7.37.1
+ + psutil==7.2.2
+ + pyarrow==27.0.0
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-settings==2.16.4
+ + pygments==2.21.1
+ + pyjwt==2.15.1
+ + pymupdf==2.3
+ + pymupdf-layout==2.3
+ + pymupdf4llm==2.3
+ + python-dateutil==4.0.0
+ + python-docx==1.2.0
+ + python-dotenv==1.2.4
+ + python-multipart==0.0.37
+ + pytube==15.0.0
+ + pywin32==312
+ + pyyaml==6.0.5
+ + qdrant-client==1.14.3
+ + referencing==0.37.0
+ + requests==2.34.2
+ + rich==15.0.0
+ + rpds-py==2026.9.1
+ + sniffio==1.3.1
+ + soupsieve==4.1.6
+ + sse-starlette==4.0.1
+ + starlette==1.11.2
+ + tabulate==0.10.0
+ + textual==8.2.8
+ + tomli-w==1.1.0
+ + tqdm==4.70.2
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+ + urllib3==2.8.1
+ + uv==0.14.0
+ + uvicorn==0.58.0
+ + youtube-transcript-api==1.2.6
+(py312) PS D:\Git-Project\crewai-zh\code\get_started\latest_ai_flow> crewai run    
+╭──────────────────────────────────────────────────────── 🌊 Flow Execution ────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Starting Flow Execution                                                                                                          │
+│  Name: LatestAiFlow                                                                                                               │
+│  ID: fcb3fb90-eef6-4133-8fc0-45dbccc7881d                                                                                         │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────── 🌊 Flow Started ─────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Flow Started                                                                                                                     │
+│  Name: LatestAiFlow                                                                                                               │
+│  ID: fcb3fb90-eef6-4133-8fc0-45dbccc7881d                                                                                         │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────── 🔄 Flow Method Running ──────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: prepare_topic                                                                                                            │
+│  Status: Running                                                                                                                  │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Topic: AI Agents
+╭──────────────────────────────────────────────────── ✅ Flow Method Completed ─────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: prepare_topic                                                                                                            │
+│  Status: Completed                                                                                                                │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────── 🔄 Flow Method Running ──────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: run_research                                                                                                             │
+│  Status: Running                                                                                                                  │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────── 🚀 Crew Execution Started ────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Crew Execution Started                                                                                                           │
+│  Name: Research Crew                                                                                                              │
+│  ID: 6c21d5ca-d9a7-4b1c-9976-4cd8fb320777                                                                                         │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────── 📋 Task Started ─────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Task Started                                                                                                                     │
+│  Name: research_task                                                                                                              │
+│  ID: 2d5a844d-62cf-4188-8851-ad8ef1af9fe7                                                                                         │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────── 🤖 Agent Started ─────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Agent: AI Agents Senior Data Researcher                                                                                          │
+│                                                                                                                                   │
+│  Task: Conduct thorough research about AI Agents. Use web search to find recent, credible information.                            │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Using an approximate input token count for model 'llama3.2:3b': assuming one token per four characters because a native token count is unavailable.
+The context window of model 'llama3.2:3b' is unknown, so CrewAI assumes 8,192 tokens (6,963 usable). If the model's window is different, pass it as LLM(model=..., context_window_size=<tokens>).
+[Finalize] todos_count=0, todos_with_results=0
+╭────────────────────────────────────────────────────── ✅ Agent Final Answer ──────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Agent: AI Agents Senior Data Researcher                                                                                          │
+│                                                                                                                                   │
+│  Final Answer:                                                                                                                    │
+│  # Recent Developments in AI Agents                                                                                               │
+│  =====================================                                                                                            │
+│                                                                                                                                   │
+│  ## Introduction                                                                                                                  │
+│  ------------                                                                                                                     │
+│                                                                                                                                   │
+│  Artificial intelligence (AI) agents have made significant progress in recent years, with advancements in areas such as natural   │
+│  language processing, computer vision, and decision-making. In this report, we will discuss key trends, notable tools and         │
+│  companies, and implications of AI agents.                                                                                        │
+│                                                                                                                                   │
+│  ## Key Trends                                                                                                                    │
+│  -------------                                                                                                                    │
+│                                                                                                                                   │
+│  ### **Advances in Machine Learning**                                                                                             │
+│                                                                                                                                   │
+│  Machine learning has been a driving force behind the development of AI agents. Recent advancements in deep learning,             │
+│  reinforcement learning, and transfer learning have enabled AI agents to learn from large datasets and improve their performance  │
+│  over time.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Increased Focus on Explainability**                                                                                        │
+│                                                                                                                                   │
+│  As AI agents become more ubiquitous, there is a growing need to understand how they make decisions. Explainability techniques,   │
+│  such as model interpretability and feature attribution, are being developed to provide insights into AI decision-making          │
+│  processes.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Growing Importance of Edge AI**                                                                                            │
+│                                                                                                                                   │
+│  Edge AI refers to the processing of AI tasks at the edge of the network, closer to the data source. This approach is becoming    │
+│  increasingly important as AI applications proliferate in IoT devices and other edge computing environments.                      │
+│                                                                                                                                   │
+│  ## Notable Tools and Companies                                                                                                   │
+│  ---------------------------                                                                                                      │
+│                                                                                                                                   │
+│  ### **Google's AlphaGo**                                                                                                         │
+│                                                                                                                                   │
+│  Google's AlphaGo AI agent defeated a human world champion in Go in 2016, demonstrating the power of AI agents in complex         │
+│  decision-making tasks.                                                                                                           │
+│                                                                                                                                   │
+│  ### **IBM's Watson**                                                                                                             │
+│                                                                                                                                   │
+│  IBM's Watson AI agent has been applied in a range of domains, including healthcare, finance, and customer service. Watson's      │
+│  natural language processing capabilities make it an attractive choice for applications requiring human-like conversation.        │
+│                                                                                                                                   │
+│  ### **Microsoft's Bot Framework**                                                                                                │
+│                                                                                                                                   │
+│  Microsoft's Bot Framework provides a platform for building conversational AI agents. The framework's flexibility and             │
+│  scalability make it an ideal choice for applications requiring AI-powered chatbots.                                              │
+│                                                                                                                                   │
+│  ## Implications                                                                                                                  │
+│  --------------                                                                                                                   │
+│                                                                                                                                   │
+│  ### **Job Displacement**                                                                                                         │
+│                                                                                                                                   │
+│  The increasing use of AI agents in industries such as customer service and data analysis raises concerns about job               │
+│  displacement. As AI agents become more capable, they may displace human workers in certain roles.                                │
+│                                                                                                                                   │
+│  ### **Bias and Fairness**                                                                                                        │
+│                                                                                                                                   │
+│  AI agents can inherit biases from the data used to train them, leading to unfair outcomes in certain applications. Developers    │
+│  must take steps to mitigate bias and ensure fairness in AI decision-making processes.                                            │
+│                                                                                                                                   │
+│  ### **Cybersecurity**                                                                                                            │
+│                                                                                                                                   │
+│  AI agents can be vulnerable to cybersecurity threats, such as data poisoning and model attacks. Developers must prioritize       │
+│  security when building AI agents to prevent these types of threats.                                                              │
+│                                                                                                                                   │
+│  ## Conclusion                                                                                                                    │
+│  ----------                                                                                                                       │
+│                                                                                                                                   │
+│  The development of AI agents has far-reaching implications for a wide range of industries and domains. As AI agents continue to  │
+│  evolve, it is essential to prioritize explainability, fairness, and security to ensure their safe and effective deployment.      │
+│                                                                                                                                   │
+│  ```json                                                                                                                          │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents recent developments"}}                     │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents applications"}}                            │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents job displacement"}}                        │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents bias and fairness"}}                       │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents cybersecurity"}}                           │
+│  ```                                                                                                                              │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭─────────────────────────────────────────────────────── 📋 Task Completion ────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Task Completed                                                                                                                   │
+│  Name: research_task                                                                                                              │
+│  Agent: AI Agents Senior Data Researcher                                                                                          │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Research crew finished.
+╭──────────────────────────────────────────────────── ✅ Flow Method Completed ─────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: run_research                                                                                                             │
+│  Status: Completed                                                                                                                │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+Report path: output/report.md
+
+╭───────────────────────────────────────────────────── 🔄 Flow Method Running ──────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: summarize                                                                                                                │
+│  Status: Running                                                                                                                  │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────────── Crew Completion ─────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Crew Execution Completed                                                                                                         │
+│  Name: Research Crew                                                                                                              │
+│  ID: 6c21d5ca-d9a7-4b1c-9976-4cd8fb320777                                                                                         │
+│  Final Output: # Recent Developments in AI Agents                                                                                 │
+│  =====================================                                                                                            │
+│                                                                                                                                   │
+│  ## Introduction                                                                                                                  │
+│  ------------                                                                                                                     │
+│                                                                                                                                   │
+│  Artificial intelligence (AI) agents have made significant progress in recent years, with advancements in areas such as natural   │
+│  language processing, computer vision, and decision-making. In this report, we will discuss key trends, notable tools and         │
+│  companies, and implications of AI agents.                                                                                        │
+│                                                                                                                                   │
+│  ## Key Trends                                                                                                                    │
+│  -------------                                                                                                                    │
+│                                                                                                                                   │
+│  ### **Advances in Machine Learning**                                                                                             │
+│                                                                                                                                   │
+│  Machine learning has been a driving force behind the development of AI agents. Recent advancements in deep learning,             │
+│  reinforcement learning, and transfer learning have enabled AI agents to learn from large datasets and improve their performance  │
+│  over time.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Increased Focus on Explainability**                                                                                        │
+│                                                                                                                                   │
+│  As AI agents become more ubiquitous, there is a growing need to understand how they make decisions. Explainability techniques,   │
+│  such as model interpretability and feature attribution, are being developed to provide insights into AI decision-making          │
+│  processes.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Growing Importance of Edge AI**                                                                                            │
+│                                                                                                                                   │
+│  Edge AI refers to the processing of AI tasks at the edge of the network, closer to the data source. This approach is becoming    │
+│  increasingly important as AI applications proliferate in IoT devices and other edge computing environments.                      │
+│                                                                                                                                   │
+│  ## Notable Tools and Companies                                                                                                   │
+│  ---------------------------                                                                                                      │
+│                                                                                                                                   │
+│  ### **Google's AlphaGo**                                                                                                         │
+│                                                                                                                                   │
+│  Google's AlphaGo AI agent defeated a human world champion in Go in 2016, demonstrating the power of AI agents in complex         │
+│  decision-making tasks.                                                                                                           │
+│                                                                                                                                   │
+│  ### **IBM's Watson**                                                                                                             │
+│                                                                                                                                   │
+│  IBM's Watson AI agent has been applied in a range of domains, including healthcare, finance, and customer service. Watson's      │
+│  natural language processing capabilities make it an attractive choice for applications requiring human-like conversation.        │
+│                                                                                                                                   │
+│  ### **Microsoft's Bot Framework**                                                                                                │
+│                                                                                                                                   │
+│  Microsoft's Bot Framework provides a platform for building conversational AI agents. The framework's flexibility and             │
+│  scalability make it an ideal choice for applications requiring AI-powered chatbots.                                              │
+│                                                                                                                                   │
+│  ## Implications                                                                                                                  │
+│  --------------                                                                                                                   │
+│                                                                                                                                   │
+│  ### **Job Displacement**                                                                                                         │
+│                                                                                                                                   │
+│  The increasing use of AI agents in industries such as customer service and data analysis raises concerns about job               │
+│  displacement. As AI agents become more capable, they may displace human workers in certain roles.                                │
+│                                                                                                                                   │
+│  ### **Bias and Fairness**                                                                                                        │
+│                                                                                                                                   │
+│  AI agents can inherit biases from the data used to train them, leading to unfair outcomes in certain applications. Developers    │
+│  must take steps to mitigate bias and ensure fairness in AI decision-making processes.                                            │
+│                                                                                                                                   │
+│  ### **Cybersecurity**                                                                                                            │
+│                                                                                                                                   │
+│  AI agents can be vulnerable to cybersecurity threats, such as data poisoning and model attacks. Developers must prioritize       │
+│  security when building AI agents to prevent these types of threats.                                                              │
+│                                                                                                                                   │
+│  ## Conclusion                                                                                                                    │
+│  ----------                                                                                                                       │
+│                                                                                                                                   │
+│  The development of AI agents has far-reaching implications for a wide range of industries and domains. As AI agents continue to  │
+│  evolve, it is essential to prioritize explainability, fairness, and security to ensure their safe and effective deployment.      │
+│                                                                                                                                   │
+│  ```json                                                                                                                          │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents recent developments"}}                     │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents applications"}}                            │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents job displacement"}}                        │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents bias and fairness"}}                       │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents cybersecurity"}}                           │
+│  ```                                                                                                                              │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+╭──────────────────────────────────────────────────── ✅ Flow Method Completed ─────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Method: summarize                                                                                                                │
+│  Status: Completed                                                                                                                │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭─────────────────────────────────────────────────────── ✅ Flow Completion ────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  Flow Execution Completed                                                                                                         │
+│  Name: LatestAiFlow                                                                                                               │
+│  ID: fcb3fb90-eef6-4133-8fc0-45dbccc7881d                                                                                         │
+│                                                                                                                                   │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+╭───────────────────────────────────────────────────────── Execution trace ─────────────────────────────────────────────────────────╮
+│                                                                                                                                   │
+│  See this run step by step?                                                                                                       │
+│                                                                                                                                   │
+│  Use CrewAI AMP to observe every agent decision, tool call and LLM call.                                                          │
+│                                                                                                                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+View trace? [y/N] (20s timeout): 
+(py312) PS D:\Git-Project\crewai-zh\code\get_started\latest_ai_flow> 
+```
+
+### 查看输出
+
+应该能看到 Flow 和 crew 输出的日志。打开 `output/report.md` 查看生成的报告（节选）：
+
+````bash
+# Recent Developments in AI Agents                                                                                 │
+│  =====================================                                                                                            │
+│                                                                                                                                   │
+│  ## Introduction                                                                                                                  │
+│  ------------                                                                                                                     │
+│                                                                                                                                   │
+│  Artificial intelligence (AI) agents have made significant progress in recent years, with advancements in areas such as natural   │
+│  language processing, computer vision, and decision-making. In this report, we will discuss key trends, notable tools and         │
+│  companies, and implications of AI agents.                                                                                        │
+│                                                                                                                                   │
+│  ## Key Trends                                                                                                                    │
+│  -------------                                                                                                                    │
+│                                                                                                                                   │
+│  ### **Advances in Machine Learning**                                                                                             │
+│                                                                                                                                   │
+│  Machine learning has been a driving force behind the development of AI agents. Recent advancements in deep learning,             │
+│  reinforcement learning, and transfer learning have enabled AI agents to learn from large datasets and improve their performance  │
+│  over time.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Increased Focus on Explainability**                                                                                        │
+│                                                                                                                                   │
+│  As AI agents become more ubiquitous, there is a growing need to understand how they make decisions. Explainability techniques,   │
+│  such as model interpretability and feature attribution, are being developed to provide insights into AI decision-making          │
+│  processes.                                                                                                                       │
+│                                                                                                                                   │
+│  ### **Growing Importance of Edge AI**                                                                                            │
+│                                                                                                                                   │
+│  Edge AI refers to the processing of AI tasks at the edge of the network, closer to the data source. This approach is becoming    │
+│  increasingly important as AI applications proliferate in IoT devices and other edge computing environments.                      │
+│                                                                                                                                   │
+│  ## Notable Tools and Companies                                                                                                   │
+│  ---------------------------                                                                                                      │
+│                                                                                                                                   │
+│  ### **Google's AlphaGo**                                                                                                         │
+│                                                                                                                                   │
+│  Google's AlphaGo AI agent defeated a human world champion in Go in 2016, demonstrating the power of AI agents in complex         │
+│  decision-making tasks.                                                                                                           │
+│                                                                                                                                   │
+│  ### **IBM's Watson**                                                                                                             │
+│                                                                                                                                   │
+│  IBM's Watson AI agent has been applied in a range of domains, including healthcare, finance, and customer service. Watson's      │
+│  natural language processing capabilities make it an attractive choice for applications requiring human-like conversation.        │
+│                                                                                                                                   │
+│  ### **Microsoft's Bot Framework**                                                                                                │
+│                                                                                                                                   │
+│  Microsoft's Bot Framework provides a platform for building conversational AI agents. The framework's flexibility and             │
+│  scalability make it an ideal choice for applications requiring AI-powered chatbots.                                              │
+│                                                                                                                                   │
+│  ## Implications                                                                                                                  │
+│  --------------                                                                                                                   │
+│                                                                                                                                   │
+│  ### **Job Displacement**                                                                                                         │
+│                                                                                                                                   │
+│  The increasing use of AI agents in industries such as customer service and data analysis raises concerns about job               │
+│  displacement. As AI agents become more capable, they may displace human workers in certain roles.                                │
+│                                                                                                                                   │
+│  ### **Bias and Fairness**                                                                                                        │
+│                                                                                                                                   │
+│  AI agents can inherit biases from the data used to train them, leading to unfair outcomes in certain applications. Developers    │
+│  must take steps to mitigate bias and ensure fairness in AI decision-making processes.                                            │
+│                                                                                                                                   │
+│  ### **Cybersecurity**                                                                                                            │
+│                                                                                                                                   │
+│  AI agents can be vulnerable to cybersecurity threats, such as data poisoning and model attacks. Developers must prioritize       │
+│  security when building AI agents to prevent these types of threats.                                                              │
+│                                                                                                                                   │
+│  ## Conclusion                                                                                                                    │
+│  ----------                                                                                                                       │
+│                                                                                                                                   │
+│  The development of AI agents has far-reaching implications for a wide range of industries and domains. As AI agents continue to  │
+│  evolve, it is essential to prioritize explainability, fairness, and security to ensure their safe and effective deployment.      │
+│                                                                                                                                   │
+│  ```json                                                                                                                          │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents recent developments"}}                     │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents applications"}}                            │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents job displacement"}}                        │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents bias and fairness"}}                       │
+│  {"name": "search_the_internet_with_serper", "parameters": {"search_query": "AI agents cybersecurity"}}                           │
+│  ```
+````
+
+
+## 构建第一个Crew

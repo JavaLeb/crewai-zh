@@ -1,88 +1,43 @@
-#!/usr/bin/env python
-from pathlib import Path
-
+# src/latest_ai_flow/main.py
 from pydantic import BaseModel
 
 from crewai.flow import Flow, listen, start
 
-from latest_ai_flow.crews.content_crew.content_crew import ContentCrew
+from latest_ai_flow.crews.content_crew.content_crew import kickoff_content_crew
 
 
-class ContentState(BaseModel):
-    topic: str = "AI Agents"
-    outline: str = ""
-    draft: str = ""
-    final_post: str = ""
+class ResearchFlowState(BaseModel):
+  topic: str = ""
+  report: str = ""
 
 
-class ContentFlow(Flow[ContentState]):
+class LatestAiFlow(Flow[ResearchFlowState]):
+  @start()
+  def prepare_topic(self, crewai_trigger_payload: dict | None = None):
+    if crewai_trigger_payload:
+      self.state.topic = crewai_trigger_payload.get("topic", "AI Agents")
+    else:
+      self.state.topic = "AI Agents"
+    print(f"Topic: {self.state.topic}")
 
-    @start()
-    def plan_content(self, crewai_trigger_payload: dict = None):
-        print("Planning content")
+  @listen(prepare_topic)
+  def run_research(self):
+    result = kickoff_content_crew(inputs={"topic": self.state.topic})
+    self.state.report = result.raw
+    print("Research crew finished.")
 
-        if crewai_trigger_payload:
-            self.state.topic = crewai_trigger_payload.get("topic", self.state.topic)
-            print(f"Using trigger payload: {crewai_trigger_payload}")
-
-        print(f"Topic: {self.state.topic}")
-
-    @listen(plan_content)
-    def generate_content(self):
-        print(f"Generating content on: {self.state.topic}")
-        result = (
-            ContentCrew()
-            .crew()
-            .kickoff(inputs={"topic": self.state.topic})
-        )
-
-        print("Content generated")
-        self.state.final_post = result.raw
-
-    @listen(generate_content)
-    def save_content(self):
-        print("Saving content")
-        output_dir = Path("output")
-        output_dir.mkdir(exist_ok=True)
-        with open(output_dir / "post.md", "w") as f:
-            f.write(self.state.final_post)
-        print("Post saved to output/post.md")
-        return self.state.final_post
+  @listen(run_research)
+  def summarize(self):
+    print("Report path: output/report.md")
 
 
 def kickoff():
-    content_flow = ContentFlow()
-    content_flow.kickoff()
+  LatestAiFlow().kickoff()
 
 
 def plot():
-    content_flow = ContentFlow()
-    content_flow.plot()
-
-
-def run_with_trigger():
-    """
-    Run the flow with trigger payload.
-    """
-    import json
-    import sys
-
-    if len(sys.argv) < 2:
-        raise Exception("No trigger payload provided. Please provide JSON payload as argument.")
-
-    try:
-        trigger_payload = json.loads(sys.argv[1])
-    except json.JSONDecodeError:
-        raise Exception("Invalid JSON payload provided as argument")
-
-    content_flow = ContentFlow()
-
-    try:
-        # Not returned: this is a console script, and a non-None return exits 1.
-        content_flow.kickoff({"crewai_trigger_payload": trigger_payload})
-    except Exception as e:
-        raise Exception(f"An error occurred while running the flow with trigger: {e}")
+  LatestAiFlow().plot()
 
 
 if __name__ == "__main__":
-    kickoff()
+  kickoff()

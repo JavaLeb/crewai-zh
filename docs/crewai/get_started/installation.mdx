@@ -1,12 +1,39 @@
 
 # 安装
 
-安装crewai：
+CrewAI版本：v1.15.54。
+
+## 安装Python
+CrewAI需要Python >=3.10和< 3.14。以下是检查Python版本的方法：
+```python
+python3 --version
+```
+
+
+CrewAI使用uv作为它的依赖管理和包处理工具。它简化了项目设置和执行，提供了无缝的体验。
+
+## 安装uv
+Windows
+```bash
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+## 安装CrewAI
 ```bash
 uv tool install crewai
 ```
+它把 crewai 装到 uv 独立工具环境。
+
+如果需要装到当前conda的虚拟环境里，首先在激活python环境后，执行如下命令
+```bash
+uv pip install crewai
+```
+
+
+
 
 查看crewai是否安装：
+
 
 ```bash
 uv tool list
@@ -18,44 +45,25 @@ uv tool list
 uv tool install crewai --upgrade
 ```
 
-创建CrewAI项目：
+## 创建项目
+打开命令行工具。
+创建Flow项目：
 ```bash
-crewai create crew <your_project_name>
+crewai create flow <your_project_name>
 ```
 
-
-
-# 构建第一个Flow
-
-
-## 创建一个Flow项目
-- 创建项目
-执行如下命令创建latest-ai-flow项目
-
+例如：
 ```bash
 crewai create flow latest-ai-flow
 ```
 
-虽然使用了中划线连接，最终创建的文件夹名称使用下划线“_”，例如latest_ai_flow。
+创建JSON-first格式的crew项目。
+```bash
+crewai create crew <your_project_name>
+```
 
-- LLM Provider 选择
+例如：
+```bash
+crewai create crew researcher
 ```
-Ollama
-```
-这里选择开源的Ollama，免去了申请API Key。
 
-- Ollama Model 选择
-```
-Llama3.2 3B
-```
-选择适合个人电脑资源的模型，这里选择llama3.2:3b模型，如果界面没有显示，可以在创建该项目前使用Ollama创建。
-
-- 是否运行：Run it now? 选择
-```
-n
-```
-暂时先不运行项目。
-
-
-创建成功后，如图：
-![First Flow](/img/get_started/first-flow.png)
