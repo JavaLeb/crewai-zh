@@ -70,7 +70,7 @@ npx create-docusaurus@latest langchain-zh classic
 | `classic` | 使用经典模板 |
 
 如图：
-![Create Project](/img/readme/create-project.png)
+![Create Project](./readme/create-project.png)
 
 
 进入项目所在目录，并启动项目：
@@ -83,17 +83,17 @@ npm start
 
 ## 提交到GitHub
 将本地项目提交到GitHub。如图：
-![GitHub Push](/img/readme/github-push.png)
+![GitHub Push](./readme/github-push.png)
 
 ## 部署GitHub Pages
 本节使用GitHub Actions工作流配置文件将文档项目自动化部署到GitHub Pages上。
 
 ### 设置GitHub Actions
 依次点击Settings-->Pages，Build and deployment选自GitHub Actions，如图：
-![GitHub Actions](/img/readme/github-actions.png)
+![GitHub Actions](./readme/github-actions.png)
 
 ### 修改GitHub配置
-![Doc Modify Config](/img/readme/doc-modify-config.png)
+![Doc Modify Config](./readme/doc-modify-config.png)
 
 ### GitHub Actions配置
 在项目根目录下创建.github\workflows目录，并在该目录下创建工作流部署文件deploy.yml：
@@ -142,4 +142,4 @@ jobs:
         uses: actions/deploy-pages@v4
 ```
 使用Git将项目新增的配置文件push到GitHub上，GitHub会自动部署，直到变成绿色，如图：
-![GitHub Deployment](/img/readme/github-deployment.png)
+![GitHub Deployment](./readme/github-deployment.png)
